@@ -4,8 +4,8 @@ pushd "%~dp0" || exit /b 1
 set "CSC=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if not exist "%CSC%" goto fail
 if not exist bin mkdir bin
-"%CSC%" /nologo /platform:x64 /out:bin\LocaleStudio.exe LocaleStudio.cs || goto fail
-"%CSC%" /nologo /platform:x64 /win32manifest:ko-KR.manifest /out:bin\KoreanProbe.exe LocaleStudio.cs || goto fail
+"%CSC%" /nologo /platform:x64 /out:bin\LocaleStudio.exe LocaleStudio.cs LocaleEngine.cs || goto fail
+"%CSC%" /nologo /platform:x64 /win32manifest:ko-KR.manifest /out:bin\KoreanProbe.exe LocaleStudio.cs LocaleEngine.cs || goto fail
 echo [Default]
 bin\LocaleStudio.exe || goto fail
 echo [Korean probe only]

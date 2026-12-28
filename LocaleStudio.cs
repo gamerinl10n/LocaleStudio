@@ -72,6 +72,16 @@ class LocaleStudio
     {
         try
         {
+            if (args.Length == 5 && args[0] == "--convert")
+            {
+                LocaleEngine.ConvertFile(args[1], args[2], args[3], args[4]);
+                return 0;
+            }
+            if (args.Length == 2 && args[0] == "--profile")
+            {
+                LocaleEngine.CheckProfile(args[1]);
+                return 0;
+            }
             Console.WriteLine("Process bits={0} ACP={1} system LCID=0x{2:X4}", IntPtr.Size * 8, GetACP(), GetSystemDefaultLCID());
             if (args.Length == 0) return 0;
             if (args.Length == 2 && args[0] == "--inspect")
