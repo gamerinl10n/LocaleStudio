@@ -5,20 +5,13 @@ permissions:
 jobs:
   inventory:
     runs-on: windows-2025
-    timeout-minutes: 6
+    timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: false
-      - shell: pwsh
-        run: |
-          uv python install 3.12.11
-          $python = uv python find --managed-python 3.12.11
-          $mt = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          foreach ($exe in @($python, (Get-Command python.exe).Source, (Get-Command ruby.exe).Source, (Get-Command perl.exe).Source)) {
-            if (!$exe) {continue}
-            Write-Host "Candidate $exe" (Get-AuthenticodeSignature $exe).Status
-            & $mt -nologo "-inputresource:$exe;#1" -out:candidate.xml
-            if (!$LASTEXITCODE) {Get-Content candidate.xml | Select-Object -First 14}
-          }
-          exit 0
+      - run: ./tests/stock.ps1
+        shell: pwsh
