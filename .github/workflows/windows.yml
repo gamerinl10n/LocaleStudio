@@ -30,9 +30,10 @@ jobs:
           $env:STUDIO_TEST_PYTHON = (Get-Command python.exe).Source
           $p = Start-Process bin/LocaleStudio.Desktop.exe -ArgumentList '--self-test' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Desktop check failed $($p.ExitCode)" }
-      - uses: actions/upload-artifact@v4
-        if: matrix.os == 'windows-2025'
-        with:
-          name: LocaleStudio-x64
-          path: bin/LocaleStudio.Desktop.exe
-          if-no-files-found: error
+      - name: Check Windows Defender availability
+        shell: powershell
+        run: |
+          Get-Service WinDefend -ErrorAction Continue
+          Get-WindowsFeature *Defender*
+          Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AMRunningMode
+          if (!(Get-MpComputerStatus).AntivirusEnabled) { throw "Defender not active; no release" }
