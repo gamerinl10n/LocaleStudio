@@ -3,6 +3,7 @@ uv python install 3.12.11
 if ($LASTEXITCODE) { throw 'Interpreter acquisition failed' }
 $exe = uv python find --managed-python 3.12.11
 if ($LASTEXITCODE) { throw 'Missing managed Python' }
+if ((Get-FileHash -LiteralPath $exe).Hash -ne 'A8D0979B74F577FA32FE6D697FEBEA20149B2C500F66502A1EDA8D91C119F835') { throw 'Unexpected CPython binary' }
 $lab = (New-Item -ItemType Directory -Path 'stock-lab').FullName
 $folder = Join-Path $lab 'runtime'
 $initial = (Get-FileHash -LiteralPath $exe).Hash
