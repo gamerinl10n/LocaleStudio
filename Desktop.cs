@@ -79,8 +79,9 @@ class Desktop
             language.IsEnabled = !maple;
             if (maple) {
                 language.SelectedIndex = 0;
-                go.Content = launcher ? "런처 실행 및 90초 진단" : "넥슨 열기 및 90초 진단";
-                Get<TextBlock>("Hint").Text = (launcher ? "런처와 같은 폴더의 MapleStory.exe를 확인합니다. " : "홈페이지에서 게임 시작을 눌러 주세요. ") +
+                go.Content = PreferWeb(launcher,LocaleStudio.GetACP()) ? "공식 홈페이지로 시작 · 90초 진단" : launcher ? "런처 실행 및 90초 진단" : "넥슨 열기 및 90초 진단";
+                Get<TextBlock>("Hint").Text = PreferWeb(launcher,LocaleStudio.GetACP()) ?
+                    "기본 ACP " + LocaleStudio.GetACP() + " · 런처 한글이 깨질 수 있어 공식 홈페이지를 권장합니다. 게임의 949 요구 조건은 그대로입니다." : (launcher ? "런처와 같은 폴더의 MapleStory.exe를 확인합니다. " : "홈페이지에서 게임 시작을 눌러 주세요. ") +
                     "기본 ACP " + LocaleStudio.GetACP() + " · 한국어 949로 변경하지 않습니다.";
             }
             go.IsEnabled = true;
@@ -138,6 +139,11 @@ class Desktop
                 MessageBoxResult.No) == MessageBoxResult.Yes, Note);
     }
 
+    static bool PreferWeb(bool isLauncher, uint acp)
+    {
+        return isLauncher && acp != 949;
+    }
+
     async Task Launch()
     {
         try {
@@ -148,8 +154,16 @@ class Desktop
             }
             watching = true;
             go.IsEnabled = Get<Button>("Browse").IsEnabled = false;
+            bool direct = launcher;
+            if (PreferWeb(launcher,LocaleStudio.GetACP())) {
+                var choice = MessageBox.Show(window,
+                    "런처에서 한글이 깨질 수 있습니다. 넥슨 공식 홈페이지를 열까요?\n예  ·  홈페이지에서 게임 시작\n아니요  ·  기존 런처 직접 실행\n\n어느 경로도 게임 코드 페이지를 변경하지 않습니다.",
+                    "메이플스토리 실행 경로", MessageBoxButton.YesNoCancel, MessageBoxImage.Information);
+                if (choice == MessageBoxResult.Cancel) return;
+                direct = choice == MessageBoxResult.No;
+            }
             var start = DateTime.UtcNow;
-            if (launcher) {
+            if (direct) {
                 if (!StartTarget(new ProcessStartInfo(path) { UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(path) })) return;
             } else Process.Start(new ProcessStartInfo("https://maplestory.nexon.com/Home/Main"){UseShellExecute=true});
             Note("90초 동안 새 게임 프로세스를 확인합니다.");
@@ -218,6 +232,7 @@ class Desktop
             ui.Select(launcherPath);
             if (!ui.launcher || !ui.maple || ui.language.IsEnabled || ui.client != Path.Combine(folder,"MapleStory.exe")
                 || LocaleStudio.Architecture(launcherPath) != "x86") return 7;
+            if (!PreferWeb(ui.launcher,936) || PreferWeb(ui.launcher,949) || PreferWeb(false,936)) return 12;
             int calls = 0;
             var test = new ProcessStartInfo(launcherPath) { UseShellExecute=false, WorkingDirectory=folder };
             Action<ProcessStartInfo> simulate = request => {
