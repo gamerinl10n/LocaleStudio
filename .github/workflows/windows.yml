@@ -9,7 +9,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,10 +30,32 @@ jobs:
           $env:STUDIO_TEST_PYTHON = (Get-Command python.exe).Source
           $p = Start-Process bin/LocaleStudio.Desktop.exe -ArgumentList '--self-test' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Desktop check failed $($p.ExitCode)" }
-      - name: Check Windows Defender availability
+      - name: Scan tested binary
         shell: powershell
+        run: ./Scan.ps1 bin/LocaleStudio.Desktop.exe
+  audit:
+    runs-on: windows-2025
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve reported archive without running it
+        shell: pwsh
+        env:
+          TOKEN: ${{ github.token }}
         run: |
-          Get-Service WinDefend -ErrorAction Continue
-          Get-WindowsFeature *Defender*
-          Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AMRunningMode
-          if (!(Get-MpComputerStatus).AntivirusEnabled) { throw "Defender not active; no release" }
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/18046373199/zip"
+          Invoke-WebRequest $uri -Headers @{Authorization="Bearer $env:TOKEN"} -OutFile reported.zip
+          if ((Get-FileHash reported.zip).Hash -ne '2d1b92dc7351ca2fc8ab0231fd482e4986b5df5ffe4dd5d8f6ea038c77423ed2') { throw 'Unexpected ZIP hash' }
+          $zip = [IO.Compression.ZipFile]::OpenRead("$pwd/reported.zip")
+          try {
+            if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName -cne 'LocaleStudio.Desktop.exe') { throw 'Unexpected archive contents' }
+          } finally { $zip.Dispose() }
+          Expand-Archive reported.zip -DestinationPath reported
+          Get-FileHash reported/*.exe | Format-List
+      - run: ./Scan.ps1 reported/LocaleStudio.Desktop.exe
+        shell: powershell
