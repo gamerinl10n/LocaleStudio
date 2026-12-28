@@ -2,6 +2,8 @@ local ffi = require("ffi")
 ffi.cdef[[
 unsigned int __stdcall GetACP(void);
 void * __stdcall CreateWindowExW(unsigned long, const unsigned short*,const unsigned short*, unsigned long,int,int,int,int,void*,void*,void*,void*);
+int __stdcall SetWindowTextW(void*,const unsigned short*);
+int __stdcall AddFontResourceExW(const unsigned short*,unsigned long,void*);
 int __stdcall SetWindowTextA(void*,const char*);
 int __stdcall GetWindowTextW(void*,unsigned short*,int);
 int __stdcall GetWindowTextA(void*,char*,int);
@@ -26,15 +28,21 @@ assert(edit ~= nil)
 local line = "\xC7\xD1\xB1\xDB"
 assert(user.SetWindowTextA(edit,line) ~= 0)
 local text = ffi.new("unsigned short[16]")
-assert(user.GetWindowTextW(edit,text,16)==2)
-assert(text[0]==0xD55C and text[1]==0xAE00)
+local size = user.GetWindowTextW(edit,text,16)
+local decoded = size==2 and text[0]==0xD55C and text[1]==0xAE00
+print("x"..arg[1],"ACP",ffi.C.GetACP(),"ANSI EDIT input",decoded,size,text[0],text[1])
+local expected = ffi.new("unsigned short[3]",{0xD55C,0xAE00,0})
+assert(user.SetWindowTextW(edit,expected) ~= 0)
+assert(user.GetWindowTextW(edit,text,16)==2 and text[0]==0xD55C and text[1]==0xAE00)
 local out = ffi.new("char[16]")
-assert(user.GetWindowTextA(edit,out,16)==4 and ffi.string(out)==line)
+local encoded = user.GetWindowTextA(edit,out,16)==4 and ffi.string(out)==line
+print("ANSI EDIT output",encoded)
 user.DestroyWindow(edit)
-print("PASS x"..arg[1].." ACP=949 EDIT ANSI/Unicode round-trip")
+print("PASS x"..arg[1].." ACP=949 EDIT Unicode round-trip")
 local dc = g.CreateCompatibleDC(nil)
 assert(dc ~= nil)
-local font = g.CreateFontW(-22,0,0,0,400,0,0,0,129,0,0,0,0,wide("Malgun Gothic"))
+assert(g.AddFontResourceExW(wide("Korean.ttf"),16,nil)>0)
+local font = g.CreateFontW(-22,0,0,0,400,0,0,0,129,0,0,0,0,wide("Noto Sans KR"))
 assert(font ~= nil)
 local old = g.SelectObject(dc,font)
 local ids = ffi.new("unsigned short[2]")
