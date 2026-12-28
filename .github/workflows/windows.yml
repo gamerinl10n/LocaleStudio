@@ -50,6 +50,11 @@ jobs:
         run: |
           Invoke-WebRequest 'https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf' -OutFile Korean.ttf
           foreach ($bits in 64,32) {
+            $arch = if ($bits -eq 64) { 'x64' } else { 'x86' }
+            & ".\lab\edit-korean$arch.exe" 949
+            if ($LASTEXITCODE) { throw 'Embedded ACP or EDIT failed' }
+            & ".\lab\korean$arch.exe" tests/glyph.lua $bits
+            if ($LASTEXITCODE) { throw 'Embedded profile glyph checks failed' }
             & ".\lab\ko$bits\luajit.exe" tests/glyph.lua $bits
             if ($LASTEXITCODE) { throw "Input checks failed" }
           }

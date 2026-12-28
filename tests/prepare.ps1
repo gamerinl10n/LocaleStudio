@@ -11,6 +11,8 @@ $compiler = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if ($LASTEXITCODE) { throw 'Engine build failed' }
 & .\PortableProfile.exe .\PortableProfile.exe refused ko-KR
 if (!$LASTEXITCODE -or (Test-Path refused)) { throw 'Embedded manifest should be rejected' }
+& .\engine\Set-KoreanProfile.ps1 .\tests\default.manifest .\korean.manifest
+Copy-Item .\tests\default.manifest .\default.manifest
 foreach ($bits in 64,32) {
     $arch = if ($bits -eq 64) { 'x64' } else { 'x86' }
     Push-Location vendor/src
@@ -18,6 +20,8 @@ foreach ($bits in 64,32) {
         $env:CL = '/MT'
         cmd /d /c "call `"$vc`" $arch && call msvcbuild.bat static"
         if ($LASTEXITCODE) { throw 'Upstream build failed' }
+        & "$root\tests\link.cmd" $vc $arch $lab $root
+        if ($LASTEXITCODE) { throw 'Source profile link failed' }
         $base = New-Item -ItemType Directory "$lab\base$bits"
         Move-Item luajit.exe $base.FullName
     } finally { Pop-Location }
