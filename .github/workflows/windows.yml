@@ -10,12 +10,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: ./tests/fetch-runtime.ps1
+      - run: ./tests/resty.ps1
         shell: pwsh
       - shell: pwsh
         run: |
           $mt = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          & $mt -nologo '-inputresource:ucrt64\bin\luajit.exe;#1' -out:test.xml
+          $exe = (Get-ChildItem resty -Recurse -Filter luajit.exe | Select-Object -First 1).FullName
+          if (!$exe) { throw 'No luajit.exe' }
+          & $exe -e "print(jit.version,jit.arch)"
+          & $mt -nologo "-inputresource:$exe;#1" -out:test.xml
           Write-Host "manifest search $LASTEXITCODE"
           if (Test-Path test.xml) {Get-Content test.xml}
           exit 0
