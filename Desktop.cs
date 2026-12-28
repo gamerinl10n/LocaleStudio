@@ -140,6 +140,7 @@ class Desktop
         var ui = new Desktop();
         if (args.Length == 1 && args[0] == "--self-test") {
             ui.window.Show();
+            ui.window.UpdateLayout();
             ui.Select(Assembly.GetExecutingAssembly().Location);
             if (!ui.go.IsEnabled || !ui.language.IsEnabled) return 1;
             ui.Select("invalid.txt");
@@ -153,6 +154,17 @@ class Desktop
                 using (var child = Process.Start(info)) {
                     var output = child.StandardOutput.ReadToEnd();
                     if (!output.Contains("LANG=" + tag.Replace('-','_') + ".UTF-8")) return 3;
+                }
+            }
+            string python = Environment.GetEnvironmentVariable("STUDIO_TEST_PYTHON");
+            if (!String.IsNullOrEmpty(python)) {
+                foreach (var tag in Tags) {
+                    var info = Prepare(python, tag);
+                    info.Arguments = "-I -X utf8 \"" + Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "language_check.py") + "\" " + tag;
+                    info.CreateNoWindow = true;
+                    using (var child = Process.Start(info)) {
+                        if (!child.WaitForExit(15000) || child.ExitCode != 0) return 6;
+                    }
                 }
             }
             if (before != Environment.GetEnvironmentVariable("LANG")) return 4;
