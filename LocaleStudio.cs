@@ -7,12 +7,12 @@ using System.Threading;
 class LocaleStudio
 {
     [DllImport("kernel32.dll")]
-    static extern uint GetACP();
+    internal static extern uint GetACP();
 
     [DllImport("kernel32.dll")]
     static extern uint GetSystemDefaultLCID();
 
-    static string Architecture(string path)
+    internal static string Architecture(string path)
     {
         using (var reader = new BinaryReader(File.OpenRead(path)))
         {
@@ -32,7 +32,7 @@ class LocaleStudio
         }
     }
 
-    static int Watch(string path)
+    internal static int Watch(string path, DateTime start, Action<string> notify)
     {
         if (!String.Equals(Path.GetFileName(path), "MapleStory.exe", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Select MapleStory.exe");
@@ -40,7 +40,7 @@ class LocaleStudio
         Console.WriteLine("Start via Nexon now. Watching new clients for 90 seconds.");
         bool seen = false;
         bool inaccessible = false;
-        var start = DateTime.UtcNow;
+        
         var timer = Stopwatch.StartNew();
         while (timer.Elapsed.TotalSeconds < 90)
         {
@@ -53,17 +53,17 @@ class LocaleStudio
                     if (!String.Equals(process.MainModule.FileName, path, StringComparison.OrdinalIgnoreCase)) continue;
                     if (process.StartTime.ToUniversalTime() < start) continue;
                     found = true;
-                    if (!seen) Console.WriteLine("New client observed. Login is NOT verified.");
+                    if (!seen) notify("New client observed. Login is NOT verified.");
                     seen = true;
                 }
                 catch (System.ComponentModel.Win32Exception) { inaccessible = true; }
                 catch (InvalidOperationException) { inaccessible = true; }
             }
-            if (seen && !found) break;
+            if (seen && !found) { notify("Process no longer visible at " + timer.Elapsed.TotalSeconds.ToString("F1") + "s."); break; }
             Thread.Sleep(500);
         }
         Console.WriteLine(seen ? "Client observed during sample." : "No matching new client confirmed.");
-        if (inaccessible) Console.WriteLine("Some process paths could not be verified.");
+        if (inaccessible) notify("Some process paths could not be verified.");
         Console.WriteLine("Record the visible error or character selection separately.");
         return seen ? 0 : 2;
     }
@@ -89,7 +89,7 @@ class LocaleStudio
                 Console.WriteLine(Architecture(args[1]));
                 return 0;
             }
-            if (args.Length == 1) return Watch(Path.GetFullPath(args[0]));
+            if (args.Length == 1) return Watch(Path.GetFullPath(args[0]), DateTime.UtcNow, Console.WriteLine);
             throw new ArgumentException("Usage: LocaleStudio.exe [MapleStory.exe]");
         }
         catch (Exception ex)
