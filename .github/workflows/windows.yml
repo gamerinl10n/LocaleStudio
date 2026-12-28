@@ -30,8 +30,24 @@ jobs:
           $env:STUDIO_TEST_PYTHON = (Get-Command python.exe).Source
           $p = Start-Process bin/LocaleStudio.Desktop.exe -ArgumentList '--self-test' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Desktop check failed $($p.ExitCode)" }
+  mainland:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Provision isolated zh-CN Windows Server Core test system
+        shell: pwsh
+        run: |
+          docker version
+          docker images
+          docker build -t locale936 -f tests/Dockerfile tests
+          if ($LASTEXITCODE) { throw "Container build failed" }
+          docker run --rm locale936 powershell -NoProfile -Command "Get-WinSystemLocale; [Text.Encoding]::Default.CodePage; [Environment]::OSVersion"
+          if ($LASTEXITCODE) { throw "Container probe failed" }
   package:
-    needs: check
+    needs: [check, mainland]
     runs-on: windows-2025
     timeout-minutes: 10
     permissions:
