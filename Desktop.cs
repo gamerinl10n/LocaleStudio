@@ -17,7 +17,8 @@ class Desktop
     Button go;
     TextBox log;
     string path;
-    bool maple, watching;
+    bool maple, watching, launcher;
+    string client;
 
     T Get<T>(string name) where T:class { return (T)window.FindName(name); }
     void Note(string text)
@@ -69,14 +70,18 @@ class Desktop
                 throw new ArgumentException("EXE 파일만 선택할 수 있습니다.");
             string arch = LocaleStudio.Architecture(file);
             path = Path.GetFullPath(file);
-            maple = IsMaple(path);
+            string sibling = Path.Combine(Path.GetDirectoryName(path),"MapleStory.exe");
+            launcher = String.Equals(Path.GetFileName(path),"GameLauncher.exe",StringComparison.OrdinalIgnoreCase) && File.Exists(sibling);
+            maple = launcher || IsMaple(path);
+            client = launcher ? sibling : path;
             target.Text = arch + "   /   " + Path.GetFileName(path);
             target.ToolTip = path;
             language.IsEnabled = !maple;
             if (maple) {
                 language.SelectedIndex = 0;
-                go.Content = "넥슨 열기 및 90초 진단";
-                Get<TextBlock>("Hint").Text = "메이플의 코드 페이지는 변경되지 않습니다. 공식 홈페이지에서 게임 시작을 눌러 주세요.";
+                go.Content = launcher ? "런처 실행 및 90초 진단" : "넥슨 열기 및 90초 진단";
+                Get<TextBlock>("Hint").Text = (launcher ? "런처와 같은 폴더의 MapleStory.exe를 확인합니다. " : "홈페이지에서 게임 시작을 눌러 주세요. ") +
+                    "기본 ACP " + LocaleStudio.GetACP() + " · 한국어 949로 변경하지 않습니다.";
             }
             go.IsEnabled = true;
             Note(target.Text + " 선택됨");
@@ -96,21 +101,59 @@ class Desktop
         return info;
     }
 
+    static bool StartWithConsent(ProcessStartInfo info, Action<ProcessStartInfo> start,
+        Func<bool> approve, Action<string> note)
+    {
+        try {
+            start(info);
+            note("실행 요청 완료 · 앱의 표시 언어는 직접 확인하세요.");
+            return true;
+        } catch (System.ComponentModel.Win32Exception error) {
+            if (error.NativeErrorCode != 740) throw;
+        }
+        note("관리자 권한이 필요합니다 (740).");
+        if (!approve()) {
+            note("실행을 취소했습니다.");
+            return false;
+        }
+        try {
+            start(new ProcessStartInfo(info.FileName) {
+                UseShellExecute=true, Verb="runas", WorkingDirectory=info.WorkingDirectory
+            });
+            note("관리자 실행 요청 완료 · 언어 프로필 미적용");
+            return true;
+        } catch (System.ComponentModel.Win32Exception error) {
+            if (error.NativeErrorCode != 1223) throw;
+            note("Windows 권한 요청을 취소했습니다.");
+            return false;
+        }
+    }
+
+    bool StartTarget(ProcessStartInfo info)
+    {
+        return StartWithConsent(info, request => { using (Process.Start(request)) {} },
+            () => MessageBox.Show(window, info.FileName +
+                "\n\n이 파일만 관리자 권한으로 실행할까요?\n언어 프로필은 적용되지 않으며 코드 페이지도 그대로 유지됩니다.",
+                "관리자 권한 필요", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) == MessageBoxResult.Yes, Note);
+    }
+
     async Task Launch()
     {
         try {
             if (!maple) {
                 string tag = Tags[language.SelectedIndex];
-                using (var app = Process.Start(Prepare(path,tag)))
-                    Note(tag + " 요청 전달 · PID " + app.Id + " · 앱 표시 언어는 직접 확인하세요.");
+                StartTarget(Prepare(path,tag));
                 return;
             }
             watching = true;
             go.IsEnabled = Get<Button>("Browse").IsEnabled = false;
             var start = DateTime.UtcNow;
-            Process.Start(new ProcessStartInfo("https://maplestory.nexon.com/Home/Main"){UseShellExecute=true});
+            if (launcher) {
+                if (!StartTarget(new ProcessStartInfo(path) { UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(path) })) return;
+            } else Process.Start(new ProcessStartInfo("https://maplestory.nexon.com/Home/Main"){UseShellExecute=true});
             Note("90초 동안 새 게임 프로세스를 확인합니다.");
-            int result = await Task.Run(() => LocaleStudio.Watch(path,start,
+            int result = await Task.Run(() => LocaleStudio.Watch(client,start,
                 msg => window.Dispatcher.BeginInvoke(new Action(() => Note(msg)))));
             Note(result == 0 ? "클라이언트 감지 기록 있음 · 로그인 여부는 화면에서 확인하세요." : "새 클라이언트 실행을 확인하지 못했습니다.");
         } catch(Exception ex) { Note(ex.Message); }
@@ -170,6 +213,26 @@ class Desktop
             if (before != Environment.GetEnvironmentVariable("LANG")) return 4;
             ui.Select(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MapleStory.exe"));
             if (!ui.go.IsEnabled || ui.language.IsEnabled || !ui.maple) return 5;
+            string folder = AppDomain.CurrentDomain.BaseDirectory;
+            string launcherPath = Path.Combine(folder, "GameLauncher.exe");
+            ui.Select(launcherPath);
+            if (!ui.launcher || !ui.maple || ui.language.IsEnabled || ui.client != Path.Combine(folder,"MapleStory.exe")
+                || LocaleStudio.Architecture(launcherPath) != "x86") return 7;
+            int calls = 0;
+            var test = new ProcessStartInfo(launcherPath) { UseShellExecute=false, WorkingDirectory=folder };
+            Action<ProcessStartInfo> simulate = request => {
+                calls++;
+                if (!request.UseShellExecute) throw new System.ComponentModel.Win32Exception(740);
+                if (request.Verb != "runas" || request.FileName != launcherPath || request.WorkingDirectory != folder)
+                    throw new InvalidOperationException();
+            };
+            if (StartWithConsent(test,simulate,()=>false,ui.Note) || calls != 1) return 8;
+            if (!StartWithConsent(test,simulate,()=>true,ui.Note) || calls != 3) return 9;
+            if (StartWithConsent(test,request => {
+                simulate(request);
+                throw new System.ComponentModel.Win32Exception(1223);
+            },()=>true,ui.Note) || calls != 5) return 10;
+            if (!StartWithConsent(test,request=>{},()=>{throw new InvalidOperationException();},ui.Note)) return 11;
             ui.window.Close();
             return 0;
         }

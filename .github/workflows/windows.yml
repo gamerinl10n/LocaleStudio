@@ -25,6 +25,7 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item bin/LocaleStudio.exe bin/MapleStory.exe
+          Copy-Item "$env:SystemRoot/SysWOW64/notepad.exe" bin/GameLauncher.exe
           Copy-Item language_check.py bin/
           $env:STUDIO_TEST_PYTHON = (Get-Command python.exe).Source
           $p = Start-Process bin/LocaleStudio.Desktop.exe -ArgumentList '--self-test' -PassThru -Wait
