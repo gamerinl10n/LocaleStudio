@@ -47,6 +47,24 @@ for locale, page, sample, hexbytes in [
     convert(locale, "utf-8", b"\x81", False)
     convert("utf-8", locale, b"\xff", False)
     convert("utf-8", locale, "😀".encode(), False)
+    # Independent x64 Windows PowerShell decodes and reverses the actual text.
+    shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "data.bin"
+        path.write_bytes(raw)
+        script = """
+        $ErrorActionPreference = 'Stop'
+        if ([IntPtr]::Size -ne 8) { throw 'Expected x64' }
+        $codec = [Text.Encoding]::GetEncoding([int]$env:TEST_PAGE)
+        $s = $codec.GetString([IO.File]::ReadAllBytes($env:TEST_PATH))
+        $chars = $s.Substring(5,2).ToCharArray()
+        [Array]::Reverse($chars)
+        [IO.File]::WriteAllBytes($env:TEST_PATH,$codec.GetBytes((-join $chars)))
+        """
+        sp.run([shell, "-NoProfile", "-NonInteractive", "-Command", script],
+               env=dict(os.environ, TEST_PAGE=str(page), TEST_PATH=str(path)), check=True, timeout=30)
+        assert convert(locale, "utf-8", path.read_bytes()) == sample[::-1].encode()
+    print(locale, page, "x64 PowerShell reversed text successfully")
     print(locale, page, "golden, x64 findstr, roundtrip, strict errors and overwrite passed")
 
     manifest = Path("bin") / (locale + ".manifest")
@@ -58,5 +76,5 @@ for locale, page, sample, hexbytes in [
     observed = acp(app)
     print(locale, "native ACP", observed, "baseline", baseline, flush=True)
     assert acp(exe) == baseline
-    if os.environ.get("REQUIRE_NATIVE") == "yes":
-        assert observed == page, (locale, observed, page)
+    expected = page if os.environ.get("REQUIRE_NATIVE") == "yes" else baseline
+    assert observed == expected, (locale, observed, expected)

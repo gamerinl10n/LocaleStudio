@@ -1,6 +1,26 @@
 # Locale Studio
 
-Windows 시스템 로캘을 유지한 채 앱별 언어 호환성을 확인하는 독립 프로젝트입니다. 현재 버전은 진단 도구입니다. 게임에 한국어 설정을 적용하거나 게임을 실행하지 않습니다.
+Windows 시스템 로캘을 유지한 채 앱별 언어 호환성을 확인하는 독립 프로젝트입니다. 파일 변환과 자체 프로세스 로캘 진단을 지원합니다. 게임에 한국어 설정을 적용하거나 게임을 실행하지 않습니다.
+
+## 언어별 변환
+
+저장소 루트에서 `Run.cmd --test`로 빌드한 다음 아래 명령을 실행합니다.
+
+```cmd
+bin\LocaleStudio.exe --profile ko-KR
+bin\LocaleStudio.exe --convert utf-8 ko-KR "input.txt" "korean.txt"
+bin\LocaleStudio.exe --convert ko-KR utf-8 "korean.txt" "restored.txt"
+```
+
+지원 형식은 utf-8, ko-KR(949), zh-CN(936), zh-TW(950), ja-JP(932)입니다. 입력 형식은 직접 지정합니다. UTF-8 BOM은 읽을 때 제거하며 출력은 BOM 없이 저장합니다. 파일 전체를 메모리에 읽으므로 작은 텍스트 파일에 적합합니다. 표현 불가능한 문자, 잘못된 바이트열, 기존 출력 경로는 오류로 처리합니다. 프로필은 해당 명령의 스레드에만 적용됩니다.
+
+## Windows 호환성 검사
+
+빌드 후 x64 Python 3.10 이상에서 `python verify.py`를 실행합니다. 앱별 매니페스트가 지원되는 환경에서는 먼저 cmd에서 `set REQUIRE_NATIVE=yes`를 지정합니다. 2025 러너에서는 각 언어의 실제 ACP를, 2022 러너에서는 기본 ACP 유지를 확인합니다. 두 환경 모두 프로필별 테스트 앱 종료 후 기본 앱의 ACP를 재검사합니다.
+
+- findstr는 ASCII 표식으로 행을 선택한 뒤 원본 바이트가 보존되는지 확인합니다.
+- x64 Windows PowerShell은 지정한 인코딩으로 두 글자를 읽어 순서를 뒤집습니다. 엔진이 결과를 UTF-8로 복원해 비교합니다.
+- 외부 앱의 기본 ACP는 변경하지 않습니다. 자체 앱의 매니페스트 동작을 외부 프로그램에 일반화할 수 없습니다.
 
 ## 한국 메이플스토리 진단
 
