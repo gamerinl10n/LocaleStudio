@@ -15,10 +15,18 @@ jobs:
       - shell: pwsh
         run: |
           $mt = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          $exe = (Get-ChildItem resty -Recurse -Filter luajit.exe | Select-Object -First 1).FullName
-          if (!$exe) { throw 'No luajit.exe' }
-          & $exe -e "print(jit.version,jit.arch)"
+          $exe = (Get-ChildItem resty -Recurse -Filter nginx.exe | Select-Object -First 1).FullName
           & $mt -nologo "-inputresource:$exe;#1" -out:test.xml
           Write-Host "manifest search $LASTEXITCODE"
           if (Test-Path test.xml) {Get-Content test.xml}
+          $manifest = Test-Path test.xml
+          $root = Split-Path $exe
+          Copy-Item -Recurse $root korean
+          Copy-Item ko-KR.manifest korean/nginx.exe.manifest
+          foreach ($path in $root,'korean') {
+            Copy-Item tests/observe.conf "$path/conf/inspect.conf"
+            Push-Location $path
+            .\nginx.exe -t -c conf/inspect.conf
+            Pop-Location
+          }
           exit 0
