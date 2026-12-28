@@ -93,3 +93,24 @@ for tag, parent_page in [("zh-CN", 936), ("ko-KR", 949)]:
         assert f"Parent bits=32 ACP={parent_page if native else baseline}\n" in output
         assert f"Process bits=64 ACP={page if native else baseline} " in output
 assert acp(exe) == baseline
+
+# Only generated fixtures are used. No game, system settings or registry writes.
+with TemporaryDirectory() as directory:
+    for label, source, expected in [
+        ("no-embedded", None, 949 if native else baseline),
+        ("default-embedded", exe, baseline),
+        ("zh-embedded", Path("bin/zh-CN.exe"), 936 if native else baseline),
+    ]:
+        target = Path(directory) / (label + ".exe")
+        if source is None:
+            sp.run([csc, "/nologo", "/platform:x64", "/nowin32manifest",
+                    f"/out:{target}", "LocaleStudio.cs", "LocaleEngine.cs"], check=True)
+        else:
+            target.write_bytes(source.read_bytes())
+        original = target.read_bytes()
+        Path(str(target) + ".manifest").write_bytes(Path("ko-KR.manifest").read_bytes())
+        measured = acp(target)
+        print("External ko-KR manifest", label, "x64 ACP", measured, "baseline", baseline, flush=True)
+        assert target.read_bytes() == original
+        assert measured == expected, (label, measured, expected)
+assert acp(exe) == baseline
