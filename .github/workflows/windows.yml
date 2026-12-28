@@ -37,6 +37,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: LuaJIT/LuaJIT
+          ref: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+          path: vendor
+          persist-credentials: false
+      - run: ./tests/prepare.ps1
+        shell: pwsh
       - name: Provision isolated zh-CN Windows Server Core test system
         shell: pwsh
         run: |
@@ -44,7 +52,7 @@ jobs:
           docker images
           docker build -t locale936 -f tests/Dockerfile tests
           if ($LASTEXITCODE) { throw "Container build failed" }
-          docker run --rm locale936 powershell -NoProfile -Command "Get-WinSystemLocale; [Text.Encoding]::Default.CodePage; [Environment]::OSVersion"
+          docker run --rm -v "${pwd}\lab:C:\lab:ro" locale936 powershell -NoProfile -File C:\lab\measure.ps1
           if ($LASTEXITCODE) { throw "Container probe failed" }
   package:
     needs: [check, mainland]

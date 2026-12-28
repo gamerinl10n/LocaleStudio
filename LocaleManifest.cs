@@ -16,6 +16,20 @@ static class LocaleManifest
 
     internal static string Read(string path)
     {
+        bool missing;
+        return Read(path, out missing);
+    }
+
+    internal static bool HasNoManifest(string path)
+    {
+        bool missing;
+        Read(path, out missing);
+        return missing;
+    }
+
+    static string Read(string path, out bool missing)
+    {
+        missing = false;
         // Map only as data, never execute a selected image.
         const uint AsDataFile = 2;
         var module = LoadLibraryEx(Path.GetFullPath(path), IntPtr.Zero, AsDataFile);
@@ -24,7 +38,8 @@ static class LocaleManifest
             var resource = FindResource(module, (IntPtr)1, (IntPtr)24);
             if (resource == IntPtr.Zero) {
                 int code = Marshal.GetLastWin32Error();
-                return code >= 1812 && code <= 1814 ? "내장 매니페스트 없음" : "리소스 확인 불가";
+                missing = code >= 1812 && code <= 1814;
+                return missing ? "내장 매니페스트 없음" : "리소스 확인 불가";
             }
             var size = SizeofResource(module,resource);
             if (size == 0 || size > 1048576) return "내장 설정 크기 확인 필요";
