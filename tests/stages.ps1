@@ -19,6 +19,13 @@ function Invoke-Checked([string]$Exe, [string[]]$Options) {
     if ($LASTEXITCODE) { throw "Unexpected result $Exe exit=$LASTEXITCODE" }
 }
 Confirm-Isolation
+Write-Host 'Runtime: embedded manifests, opt-in module, no sidecars'
+foreach ($file in 'python/python.exe','msys/luajit.exe') {
+    if (Test-Path "$file.manifest") { throw 'Unexpected external manifest' }
+}
+Invoke-Checked '.\python\python.exe' @('-I','-B','runtime_check.py','936')
+Invoke-Checked '.\msys\luajit.exe' @('runtime_check.lua','936',"$pwd\LocaleRuntime.dll")
+Confirm-Isolation
 Write-Host 'STAGE 6: external profile vs embedded manifest'
 foreach ($folder in 'python','python-ko','python') {
     Invoke-Checked ".\$folder\python.exe" @('-I','-B','stock.py','936',"$lcid")

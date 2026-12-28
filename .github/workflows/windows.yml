@@ -50,6 +50,8 @@ jobs:
         shell: pwsh
       - run: ./tests/no-rewrite.ps1
         shell: pwsh
+      - run: ./tests/runtime-build.ps1
+        shell: pwsh
       - name: Check both desktop input paths
         shell: pwsh
         run: |

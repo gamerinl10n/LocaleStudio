@@ -72,3 +72,17 @@ Windows x64에서 본인이 테스트할 수 있는 앱을 대상으로 PowerShe
 - 9차: Windows 도구 8종은 파일 또는 바이트 처리만 검사합니다. 이들 도구의 프로세스 ACP를 추정하지 않습니다.
 
 작업 성공은 예상된 지원·미지원 결과와 무결성 검사가 일치했다는 뜻입니다. 모든 실행 파일에 한국어 설정이 적용됐다는 뜻은 아닙니다.
+
+## 명시적 런타임 모듈 (Windows x64)
+
+MSVC x64 개발자 명령 프롬프트에서 저장소 루트 기준으로 빌드합니다.
+
+```cmd
+cl /nologo /LD /MT /std:c++17 /EHsc engine\runtime.cpp /Fe:engine\LocaleRuntime.dll
+```
+
+Python 호스트에서 engine 폴더를 모듈 경로에 추가하고 `import locale_studio as ls` 후 `ls.decode(bytes.fromhex("c7d1b1db"))`, `ls.encode("한글")`을 호출합니다. DLL은 바인딩과 같은 폴더에 둡니다. 네이티브 호스트는 tests/runtime_check.lua의 호출 예시를 참조하세요.
+
+호스트가 직접 선택한 구간에서 현재 스레드의 로캘을 한국어로 바꾸고 CP_THREAD_ACP를 사용합니다. 중첩 가능하며 진입과 종료는 반드시 같은 스레드에서 짝지어야 합니다. 해당 구간에서 다른 작업으로 전환하지 마세요. 시스템 로캘과 실행 파일을 바꾸지 않으며 GetACP나 CP_ACP를 가로채지 않습니다. 지원하지 않는 프로그램에 강제로 적용할 수 없습니다.
+
+CI는 모듈 호출 중 GetACP 결과를 process949로 별도 기록합니다. 변환 테스트 성공은 프로세스 ACP 전환 성공을 뜻하지 않습니다.
