@@ -86,6 +86,8 @@ class Desktop
             }
             go.IsEnabled = true;
             Note(target.Text + " 선택됨");
+            if (launcher) Note("런처 · " + LocaleManifest.Read(path));
+            if (maple) Note("게임 · " + LocaleManifest.Read(client));
         } catch(Exception ex) { Note(ex.Message); }
     }
 
@@ -233,6 +235,11 @@ class Desktop
             if (!ui.launcher || !ui.maple || ui.language.IsEnabled || ui.client != Path.Combine(folder,"MapleStory.exe")
                 || LocaleStudio.Architecture(launcherPath) != "x86") return 7;
             if (!PreferWeb(ui.launcher,936) || PreferWeb(ui.launcher,949) || PreferWeb(false,936)) return 12;
+            if (LocaleManifest.Read(ui.client) != "내장 매니페스트 있음 · ACP 미지정") return 13;
+            if (Environment.GetEnvironmentVariable("STUDIO_TEST_PYTHON") != null) {
+                if (LocaleManifest.Read(Path.Combine(folder,"ko-KR.exe")) != "내장 ACP 설정 ko-KR") return 14;
+                if (LocaleManifest.Read(Path.Combine(folder,"bare.exe")) != "내장 매니페스트 없음") return 15;
+            }
             int calls = 0;
             var test = new ProcessStartInfo(launcherPath) { UseShellExecute=false, WorkingDirectory=folder };
             Action<ProcessStartInfo> simulate = request => {

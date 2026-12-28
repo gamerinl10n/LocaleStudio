@@ -108,6 +108,8 @@ with TemporaryDirectory() as directory:
         else:
             target.write_bytes(source.read_bytes())
         original = target.read_bytes()
+        if source is None:
+            Path("bin/bare.exe").write_bytes(original)
         Path(str(target) + ".manifest").write_bytes(Path("ko-KR.manifest").read_bytes())
         measured = acp(target)
         print("External ko-KR manifest", label, "x64 ACP", measured, "baseline", baseline, flush=True)
