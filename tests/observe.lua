@@ -11,7 +11,7 @@ local bits = ffi.sizeof("void*")*8
 print("LuaJIT x"..bits.." ACP="..page.." LCID="..k.GetSystemDefaultLCID())
 assert(bits == tonumber(arg[1]))
 assert(page == tonumber(arg[2]))
-assert(k.GetSystemDefaultLCID() == 2052)
+assert(k.GetSystemDefaultLCID() == tonumber(arg[4]))
 local input = assert(io.open(arg[3], "rb"))
 local bytes = input:read("*a")
 input:close()
