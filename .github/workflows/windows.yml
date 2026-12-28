@@ -1,0 +1,20 @@
+name: Windows probe checks
+on:
+  pull_request:
+    paths:
+      - 'LocaleStudio.cs'
+      - 'Run.cmd'
+      - 'ko-KR.manifest'
+      - '.github/workflows/windows.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: Run.cmd --test
+        shell: cmd
