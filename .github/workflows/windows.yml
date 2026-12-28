@@ -5,28 +5,28 @@ permissions:
 jobs:
   inventory:
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: ./tests/resty.ps1
+      - uses: actions/checkout@v4
+        with:
+          repository: LuaJIT/LuaJIT
+          ref: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+          path: vendor
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - run: ./tests/prepare.ps1
+        shell: pwsh
+      - run: ./tests/no-rewrite.ps1
         shell: pwsh
       - shell: pwsh
         run: |
-          $mt = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          $exe = (Get-ChildItem resty -Recurse -Filter nginx.exe | Select-Object -First 1).FullName
-          & $mt -nologo "-inputresource:$exe;#1" -out:test.xml
-          Write-Host "manifest search $LASTEXITCODE"
-          if (Test-Path test.xml) {Get-Content test.xml}
-          $manifest = Test-Path test.xml
-          $root = Split-Path $exe
-          Copy-Item -Recurse $root korean
-          Copy-Item ko-KR.manifest korean/nginx.exe.manifest
-          foreach ($path in $root,'korean') {
-            Copy-Item tests/observe.conf "$path/conf/inspect.conf"
-            Push-Location $path
-            .\nginx.exe -t -c conf/inspect.conf
-            Pop-Location
-          }
-          exit 0
+          cd lab
+          .\python\python.exe -I -B compat.py
+          if ($LASTEXITCODE) { throw "Utility checks failed" }
+          .\text\text.exe
+          if ($LASTEXITCODE) { throw "Clipboard failed" }
