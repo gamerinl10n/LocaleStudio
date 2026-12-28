@@ -2,6 +2,17 @@
 
 Windows 시스템 로캘을 유지한 채 앱별 언어 호환성을 확인하는 독립 프로젝트입니다. 파일 변환과 자체 프로세스 로캘 진단을 지원합니다. 게임에 한국어 설정을 적용하거나 게임을 실행하지 않습니다.
 
+## 배포 파일 확인
+
+두 Windows 환경에서 검사한 후 별도 작업에서 배포 파일을 빌드합니다. Defender가 꺼져 있거나 서명이 오래되어 갱신에 실패하거나 검사에서 오류나 위협이 발생하면 업로드하지 않습니다. 업로드 후 ZIP을 다시 받아 SHA-256과 내부 EXE를 대조합니다. **전체 작업이 성공한 경우에만** 실행 요약의 ZIP 및 EXE 해시를 사용하세요.
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\LocaleStudio-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\LocaleStudio.Desktop.exe
+```
+
+코드 서명이 없는 개발 빌드입니다. 해시 일치는 파일 동일성만 확인합니다. 브라우저 또는 백신에서 차단하면 실행을 중단하고 경고 세부 정보를 확인하세요.
+
 ## 시작하기
 
 GitHub Actions의 Windows locale checks에서 성공한 실행을 열고 Artifacts의 **LocaleStudio-x64**를 받습니다. 압축을 풀고 `LocaleStudio.Desktop.exe`를 실행하세요. 소스에서 빌드할 때는 저장소 루트의 `Studio.cmd`를 더블 클릭합니다. Windows x64와 .NET Framework 4.8 환경을 권장합니다. 별도 설치와 관리자 권한이 필요하지 않습니다.
