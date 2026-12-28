@@ -78,3 +78,18 @@ for locale, page, sample, hexbytes in [
     assert acp(exe) == baseline
     expected = page if os.environ.get("REQUIRE_NATIVE") == "yes" else baseline
     assert observed == expected, (locale, observed, expected)
+
+# Measure a 32-bit launcher and an independent 64-bit child separately.
+native = os.environ.get("REQUIRE_NATIVE") == "yes"
+for tag, parent_page in [("zh-CN", 936), ("ko-KR", 949)]:
+    parent = Path("bin") / ("Parent-" + tag + ".exe")
+    config = parent.with_suffix(".manifest")
+    config.write_text(Path("ko-KR.manifest").read_text().replace("amd64", "x86").replace("ko-KR", tag))
+    sp.run([csc, "/nologo", "/platform:x86", f"/win32manifest:{config}", f"/out:{parent}",
+            "AcpParent.cs"], check=True)
+    for child, page in [(exe, baseline), (Path("bin/zh-CN.exe"), 936), (Path("bin/ko-KR.exe"), 949)]:
+        output = sp.check_output([parent, child.resolve()], text=True, timeout=15)
+        print("ACP chain", tag, child.name, output.strip().replace("\n", " -> "), flush=True)
+        assert f"Parent bits=32 ACP={parent_page if native else baseline}\n" in output
+        assert f"Process bits=64 ACP={page if native else baseline} " in output
+assert acp(exe) == baseline
