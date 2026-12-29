@@ -32,7 +32,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Desktop check failed $($p.ExitCode)" }
   mainland:
     runs-on: windows-2025
-    timeout-minutes: 18
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +69,8 @@ jobs:
         if: success()
         shell: pwsh
         run: |
+          Copy-Item tests/matrix.ps1 lab/
+          Start-Service docker
           docker version
           docker images
           Get-WinSystemLocale
@@ -78,6 +80,29 @@ jobs:
           if ($LASTEXITCODE) { throw "Stages 6-9 failed" }
           docker run --rm -v "${pwd}\lab:C:\lab:ro" locale936 powershell -NoProfile -File C:\lab\measure.ps1
           if ($LASTEXITCODE) { throw "Container probe failed" }
+      - name: Compare manifest priority and independent Korean container
+        shell: pwsh
+        run: |
+          $mount = "${pwd}\lab:C:\lab:ro"
+          $hostProbe = 'import ctypes;print(ctypes.windll.kernel32.GetACP())'
+          $before = & .\lab\python\python.exe -I -B -c $hostProbe
+          if ($LASTEXITCODE) { throw 'Host measurement failed' }
+          Write-Host "Runner native ACP=$before"
+          function Invoke-Matrix($image, $mode) {
+            docker run --rm --network none -v $mount $image powershell -NoProfile -File C:\lab\matrix.ps1 $mode
+            if ($LASTEXITCODE) { throw "Matrix failed $mode" }
+          }
+          Invoke-Matrix locale936 baseline
+          'FROM locale936','RUN reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\SideBySide /v PreferExternalManifest /t REG_DWORD /d 1 /f' | docker build -t priority936 -f - tests
+          if ($LASTEXITCODE) { throw 'Priority image failed' }
+          Invoke-Matrix priority936 priority
+          (Get-Content tests/Dockerfile -Raw).Replace('zh-CN','ko-KR') | docker build -t locale949 -f - tests
+          if ($LASTEXITCODE) { throw 'Guest image failed' }
+          Invoke-Matrix locale949 guest
+          Invoke-Matrix locale936 baseline
+          $after = & .\lab\python\python.exe -I -B -c $hostProbe
+          if ($LASTEXITCODE -or $after -ne $before) { throw 'Runner ACP changed' }
+          Write-Host "Runner native ACP=$after"
   package:
     needs: [check, mainland]
     runs-on: windows-2025
