@@ -96,6 +96,21 @@ jobs:
           'FROM locale936','RUN reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\SideBySide /v PreferExternalManifest /t REG_DWORD /d 1 /f' | docker build -t priority936 -f - tests
           if ($LASTEXITCODE) { throw 'Priority image failed' }
           Invoke-Matrix priority936 priority
+          # Only stage test metadata. Never replace existing files or write an EXE.
+          $created = @()
+          try {
+            foreach ($pair in 'python/python.exe','msys/luajit.exe') {
+              $dir = Split-Path $pair
+              $leaf = Split-Path $pair -Leaf
+              $target = Join-Path $pwd "lab/$pair.manifest"
+              [IO.File]::Copy((Join-Path $pwd "lab/$dir-ko/$leaf.manifest"), $target, $false)
+              $created += $target
+            }
+            Invoke-Matrix priority936 paired
+          } finally {
+            foreach ($file in $created) { Remove-Item -LiteralPath $file }
+          }
+          Invoke-Matrix priority936 restored
           (Get-Content tests/Dockerfile -Raw).Replace('zh-CN','ko-KR') | docker build -t locale949 -f - tests
           if ($LASTEXITCODE) { throw 'Guest image failed' }
           Invoke-Matrix locale949 guest

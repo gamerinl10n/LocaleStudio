@@ -1,4 +1,4 @@
-param([ValidateSet('baseline','priority','guest')][string]$Mode)
+param([ValidateSet('baseline','priority','paired','restored','guest')][string]$Mode)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $system = [Text.Encoding]::Default.CodePage
@@ -11,7 +11,7 @@ foreach ($dir in 'python','python-ko','msys','msys-ko') {
     $exe = Join-Path "$pwd\$dir" $leaf
     $hash = (Get-Content "$base.sha" -Raw).Trim()
     if ((Get-FileHash $exe).Hash -ne $hash) { throw "Changed $exe" }
-    if ((Test-Path "$exe.manifest") -ne ($dir -ne $base)) { throw "Wrong manifest $exe" }
+    if ((Test-Path "$exe.manifest") -ne ($dir -ne $base -or $Mode -eq 'paired')) { throw "Wrong manifest $exe" }
     if ($base -eq 'python') {
         & $exe -I -B -c 'import ctypes as c,sys;assert c.sizeof(c.c_void_p)==8;sys.exit(c.windll.kernel32.GetACP())'
     } else {
@@ -20,7 +20,8 @@ foreach ($dir in 'python','python-ko','msys','msys-ko') {
     $cp = $LASTEXITCODE
     Write-Host "Matrix $Mode system=$system LCID=$lcid target=$dir GetACP=$cp"
     if ($cp -notin 936,949) { throw "Probe failed $cp" }
-    if (($Mode -ne 'priority' -or $dir -eq $base) -and $cp -ne $expected) { throw "Unexpected ACP $cp" }
+    $wanted = if ($Mode -eq 'paired' -or ($Mode -in 'priority','restored' -and $dir -ne $base)) { 949 } else { $expected }
+    if ($cp -ne $wanted) { throw "Unexpected ACP $cp" }
     if ($base -eq 'python') {
         & $exe -I -B stock.py $cp $lcid
     } else {
