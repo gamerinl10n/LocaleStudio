@@ -1,0 +1,176 @@
+name: Windows locale checks
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: Run.cmd --test
+        shell: cmd
+      - run: python -u verify.py
+        env:
+          REQUIRE_NATIVE: ${{ matrix.os == 'windows-2025' && 'yes' || 'no' }}
+      - run: Studio.cmd --build
+        shell: cmd
+      - name: Exercise desktop UI and child language isolation
+        shell: pwsh
+        run: |
+          Copy-Item bin/LocaleStudio.exe bin/MapleStory.exe
+          Copy-Item "$env:SystemRoot/SysWOW64/notepad.exe" bin/GameLauncher.exe
+          Copy-Item language_check.py bin/
+          $env:STUDIO_TEST_PYTHON = (Get-Command python.exe).Source
+          $p = Start-Process bin/LocaleStudio.Desktop.exe -ArgumentList '--self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Desktop check failed $($p.ExitCode)" }
+  mainland:
+    runs-on: windows-2025
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: LuaJIT/LuaJIT
+          ref: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+          path: vendor
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - run: ./tests/prepare.ps1
+        shell: pwsh
+      - run: ./tests/no-rewrite.ps1
+        shell: pwsh
+      - run: ./tests/runtime-build.ps1
+        shell: pwsh
+      - name: Check both desktop input paths
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf' -OutFile Korean.ttf -MaximumRetryCount 4 -RetryIntervalSec 5
+          foreach ($bits in 64,32) {
+            $arch = if ($bits -eq 64) { 'x64' } else { 'x86' }
+            & ".\lab\edit-korean$arch.exe" 949
+            if ($LASTEXITCODE) { throw 'Embedded ACP or EDIT failed' }
+            & ".\lab\korean$arch.exe" tests/glyph.lua $bits
+            if ($LASTEXITCODE) { throw 'Embedded profile glyph checks failed' }
+            & ".\lab\ko$bits\luajit.exe" tests/glyph.lua $bits
+            if ($LASTEXITCODE) { throw "Input checks failed" }
+          }
+      - name: Provision isolated zh-CN Windows Server Core test system
+        if: success()
+        shell: pwsh
+        run: |
+          Copy-Item tests/matrix.ps1 lab/
+          Start-Service docker
+          docker version
+          docker images
+          Get-WinSystemLocale
+          docker build -t locale936 -f tests/Dockerfile tests
+          if ($LASTEXITCODE) { throw "Container build failed" }
+          docker run --rm -v "${pwd}\lab:C:\lab:ro" locale936 powershell -NoProfile -File C:\lab\stages.ps1
+          if ($LASTEXITCODE) { throw "Stages 6-9 failed" }
+          docker run --rm -v "${pwd}\lab:C:\lab:ro" locale936 powershell -NoProfile -File C:\lab\measure.ps1
+          if ($LASTEXITCODE) { throw "Container probe failed" }
+      - name: Compare manifest priority and independent Korean container
+        shell: pwsh
+        run: |
+          $mount = "${pwd}\lab:C:\lab:ro"
+          $hostProbe = 'import ctypes;print(ctypes.windll.kernel32.GetACP())'
+          $before = & .\lab\python\python.exe -I -B -c $hostProbe
+          if ($LASTEXITCODE) { throw 'Host measurement failed' }
+          Write-Host "Runner native ACP=$before"
+          function Invoke-Matrix($image, $mode) {
+            docker run --rm --network none -v $mount $image powershell -NoProfile -File C:\lab\matrix.ps1 $mode
+            if ($LASTEXITCODE) { throw "Matrix failed $mode" }
+          }
+          Invoke-Matrix locale936 baseline
+          'FROM locale936','RUN reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\SideBySide /v PreferExternalManifest /t REG_DWORD /d 1 /f' | docker build -t priority936 -f - tests
+          if ($LASTEXITCODE) { throw 'Priority image failed' }
+          Invoke-Matrix priority936 priority
+          # Only stage test metadata. Never replace existing files or write an EXE.
+          $created = @()
+          try {
+            foreach ($pair in 'python/python.exe','msys/luajit.exe') {
+              $dir = Split-Path $pair
+              $leaf = Split-Path $pair -Leaf
+              $target = Join-Path $pwd "lab/$pair.manifest"
+              [IO.File]::Copy((Join-Path $pwd "lab/$dir-ko/$leaf.manifest"), $target, $false)
+              $created += $target
+            }
+            Invoke-Matrix priority936 paired
+          } finally {
+            foreach ($file in $created) { Remove-Item -LiteralPath $file }
+          }
+          Invoke-Matrix priority936 restored
+          (Get-Content tests/Dockerfile -Raw).Replace('zh-CN','ko-KR') | docker build -t locale949 -f - tests
+          if ($LASTEXITCODE) { throw 'Guest image failed' }
+          Invoke-Matrix locale949 guest
+          Invoke-Matrix locale936 baseline
+          $after = & .\lab\python\python.exe -I -B -c $hostProbe
+          if ($LASTEXITCODE -or $after -ne $before) { throw 'Runner ACP changed' }
+          Write-Host "Runner native ACP=$after"
+  package:
+    needs: [check, mainland]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: Studio.cmd --build
+        shell: cmd
+      - name: Scan exact release file and record SHA-256
+        shell: powershell
+        run: |
+          $exe = 'bin/LocaleStudio.Desktop.exe'
+          $expected = (Get-FileHash $exe).Hash
+          ./Scan.ps1 $exe
+          if ((Get-FileHash $exe).Hash -ne $expected) { throw 'Unexpected binary change' }
+          "EXPECTED_EXE=$expected" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "EXE SHA-256 $expected" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+      - name: Smoke-test the scanned release executable
+        shell: pwsh
+        run: |
+          Copy-Item bin/LocaleStudio.Desktop.exe bin/MapleStory.exe
+          Copy-Item "$env:SystemRoot/SysWOW64/notepad.exe" bin/GameLauncher.exe
+          $p = Start-Process bin/LocaleStudio.Desktop.exe -ArgumentList '--self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or (Get-FileHash bin/LocaleStudio.Desktop.exe).Hash -ne $env:EXPECTED_EXE) { throw 'Test failed or binary changed' }
+      - uses: actions/upload-artifact@v4
+        id: package
+        with:
+          name: LocaleStudio-x64
+          path: bin/LocaleStudio.Desktop.exe
+          if-no-files-found: error
+      - name: Verify uploaded ZIP and the scanned binary
+        shell: pwsh
+        env:
+          TOKEN: ${{ github.token }}
+          ID: ${{ steps.package.outputs.artifact-id }}
+          DIGEST: ${{ steps.package.outputs.artifact-digest }}
+        run: |
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ID/zip"
+          Invoke-WebRequest $uri -Headers @{Authorization="Bearer $env:TOKEN"} -OutFile package.zip
+          $hash = (Get-FileHash package.zip).Hash
+          if ($hash -ne $env:DIGEST) { throw 'ZIP digest mismatch' }
+          $zip = [IO.Compression.ZipFile]::OpenRead("$pwd/package.zip")
+          try {
+            if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName -cne 'LocaleStudio.Desktop.exe') { throw 'Unexpected archive contents' }
+            $stream = $zip.Entries[0].Open()
+            try {
+              if ((Get-FileHash -InputStream $stream).Hash -ne $env:EXPECTED_EXE) { throw 'EXE digest mismatch' }
+            } finally { $stream.Dispose() }
+          } finally { $zip.Dispose() }
+          "ZIP SHA-256 $hash" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          Write-Host "Verified ZIP and EXE $hash"

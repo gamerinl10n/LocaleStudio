@@ -1,0 +1,56 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ Title="Locale Studio" Width="690" Height="625" MinWidth="590" MinHeight="540"
+ WindowStartupLocation="CenterScreen" Background="#F2F5FA" FontFamily="Malgun Gothic" FontSize="14" Foreground="#172440" AllowDrop="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#E6EEFC"/><Setter Property="Foreground" Value="#18479F"/>
+   <Setter Property="Padding" Value="18,11"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Name="Box" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.84"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.68"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.42"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBox"><Setter Property="Padding" Value="10,8"/><Setter Property="Margin" Value="0,7,0,0"/></Style>
+  <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+ </Window.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto">
+ <StackPanel Margin="30,24">
+  <DockPanel>
+   <Border DockPanel.Dock="Right" CornerRadius="14" Background="#DDE9F9" Padding="12,5" VerticalAlignment="Center"><TextBlock Name="SystemInfo" FontSize="12"/></Border>
+   <TextBlock Text="Locale Studio" FontFamily="Segoe UI" FontWeight="Bold" FontSize="29"/>
+  </DockPanel>
+  <TextBlock Text="시스템 로캘을 유지하고 앱별 언어 설정을 확인하세요." Margin="0,6,0,20" Foreground="#506078"/>
+  <Border Background="White" CornerRadius="16" Padding="22">
+   <StackPanel>
+    <TextBlock Text="실행 파일" FontWeight="Bold"/>
+    <DockPanel Margin="0,9,0,8">
+     <Button Name="Browse" DockPanel.Dock="Right" Content="찾아보기" Margin="10,0,0,0"/>
+     <Border Background="#F3F6FA" Padding="12" CornerRadius="8">
+      <TextBlock Name="Target" Text="여기에 EXE 파일을 놓으세요" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+     </Border>
+    </DockPanel>
+    <TextBlock Name="Hint" Foreground="#51647E" FontSize="13" MinHeight="40"/>
+    <TextBlock Text="언어 프로필" FontWeight="Bold" Margin="0,9,0,0"/>
+    <ComboBox Name="Language"/>
+    <DockPanel Margin="0,18,0,0">
+     <Button Name="ConvertFile" DockPanel.Dock="Right" Content="텍스트 변환" Margin="10,0,0,0"/>
+     <Button Name="Go" Background="#2358CB" Foreground="White" Content="언어 설정으로 실행" IsEnabled="False"/>
+    </DockPanel>
+   </StackPanel>
+  </Border>
+  <Border Background="#142442" CornerRadius="14" Padding="20,16" Margin="0,16,0,0">
+   <StackPanel>
+    <TextBlock Text="실행 기록" Foreground="#A1C4FF" FontWeight="Bold" Margin="0,0,0,6"/>
+    <TextBox Name="Log" Foreground="White" Background="Transparent" BorderThickness="0" IsReadOnly="True" TextWrapping="Wrap" Height="77" VerticalScrollBarVisibility="Auto"/>
+   </StackPanel>
+  </Border>
+ </StackPanel>
+ </ScrollViewer>
+</Window>
